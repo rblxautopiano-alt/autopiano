@@ -698,21 +698,47 @@ JUNK_PATTERNS = [
         r"rmp-.*",
         r"^Comments$",
         r".*virtualpiano\.net.*",
+        r".*vpsheet\.com.*",
         r".*privacy policy.*",
         r".*cookie.*",
+        # VPSheet FAQ / difficulty prose
+        r"Its base difficulty is\b.*",
+        r".*\bPick Easy\b.*\bNormal\b.*\bHard\b.*",
+        r".*\bkey presses\b.*\bchords\b.*",
+        r".*\bShift black-key presses\b.*",
+        r".*\bsimultaneous bracket chords\b.*",
+        r".*\bsingle-finger melody practice\b.*",
+        r".*\btwo-voice rhythm\b.*",
+        r".*\bfull transcribed texture\b.*",
     ]
 ]
 
 PROSE_WORDS_RE = re.compile(
-    r"\b(?:the|and|for|you|song|piano|keyboard|rating|vote|average|genre|"
-    r"similar|feedback|comment|recommended|play|click|sheet|music|this|that|"
-    r"with|from|here|easy|hard|intermediate|beginner|artist|album|please|"
-    r"notes|below|above|tutorial|learn|free|download)\b",
+    r"\b(?:the|and|for|you|your|song|piano|keyboard|rating|vote|average|genre|"
+    r"similar|feedback|comment|recommended|play|playing|click|sheet|music|this|that|"
+    r"with|from|here|easy|normal|hard|intermediate|beginner|artist|album|please|"
+    r"notes?|below|above|tutorial|learn|free|download|base|difficulty|pick|presses|"
+    r"chords?|single|finger|melody|practice|voice|rhythm|full|transcribed|texture|"
+    r"version|requires?|contains?|simultaneous|bracket|shift|black|white|roblox|"
+    r"into|around|section|starting|approximately|complexity|speed|intensity|"
+    r"progressions?|transitions?|accurate|hands?|left|right|tempo)\b",
     re.IGNORECASE,
 )
 
 VALID_SHEET_CHARS = PIANO_KEY_SET | set("[]{}|- \t\r\n.,:;'\"")
 
+HTML_OR_JS_MARKERS = (
+    "<div", "<script", "<span", "<style", "function(",
+    "classname", "http://", "https://", "self.__next_f",
+    '"@context"', '"@type"',
+)
+
+def count_playable_notes(text: str) -> int:
+    if not text:
+        return 0
+    cleaned = SECTION_HEADER_RE.sub(" ", text)
+    cleaned = METADATA_LINE_RE.sub(" ", cleaned)
+    return sum(1 for ch in cleaned if ch in PIANO_KEY_SET)
 
 def is_likely_sheet_line(line: str) -> bool:
     s = line.strip()
@@ -737,15 +763,50 @@ def is_likely_sheet_line(line: str) -> bool:
     if valid_ratio < 0.70:
         return False
 
+    # Ignore "(" when it is part of a parenthetical English phrase like "(503 key presses, 0 chords)"
+    has_parenthetical = bool(re.search(r"\([^)]*[A-Za-z0-9, ]{2,}[^)]*\)", s))
+    syntax_sample = re.sub(r"\([^)]*\)", "", s)
+    has_vp_syntax = any(ch in syntax_sample for ch in "[]{}|!@$%^*(")
+
     prose_hits = len(PROSE_WORDS_RE.findall(s))
-    has_vp_syntax = any(ch in s for ch in "[]{}|!@$%^*(")
-    if prose_hits >= 2 and not has_vp_syntax:
-        return False
     if prose_hits >= 4:
         return False
+    if prose_hits >= 2 and (not has_vp_syntax or has_parenthetical or "," in s or ". " in s):
+        return False
+    if ")" in s and prose_hits >= 1:
+        return False
+
+    # Reject ordinary English sentences ending with a period
+    if s.endswith(".") and "[" not in s and "|" not in s:
+        alpha_words = re.findall(r"\b[A-Za-z]{2,}\b", s)
+        if len(alpha_words) >= 4:
+            return False
 
     return True
 
+def is_valid_sheet_candidate(text: str, min_notes: int = 5) -> bool:
+    if not text:
+        return False
+    low = text.lower()
+    if any(marker in low for marker in HTML_OR_JS_MARKERS):
+        return False
+    if count_playable_notes(text) < min_notes:
+        return False
+
+    good_lines = 0
+    bad_lines = 0
+    for line in text.splitlines():
+        s = line.strip()
+        if not s or SECTION_HEADER_RE.fullmatch(s) or METADATA_LINE_RE.match(s):
+            continue
+        if is_likely_sheet_line(s):
+            good_lines += 1
+        else:
+            bad_lines += 1
+
+    if good_lines == 0:
+        return False
+    return (good_lines / (good_lines + bad_lines)) >= 0.65
 
 def sanitize_piano_sheet(text: str, strict_vp: bool = False) -> str:
     if not text:
@@ -978,6 +1039,63 @@ class SheetPipelineEngine:
             })
             self._thread_local.session = sess
         return sess
+
+    @staticmethod
+    def _strip_ld_json_scripts(html_text: str) -> str:
+        return re.sub(
+            r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>.*?</script>',
+            "",
+            html_text,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+
+    def _extract_next_f_payload(self, html_text: str) -> str:
+        chunks = []
+        for m in re.finditer(r'self\.__next_f\.push\(\[\d+,\s*"((?:\\.|[^"\\])*)"\]\)', html_text):
+            raw = m.group(1)
+            try:
+                chunks.append(json.loads(f'"{raw}"'))
+            except Exception:
+                chunks.append(self._decode_json_str(raw))
+        return "".join(chunks)
+
+    @staticmethod
+    def _pick_best_sheet(candidates):
+        best_sheet, best_notes = None, 0
+        for cand in candidates:
+            if not cand:
+                continue
+            cleaned = sanitize_piano_sheet(html.unescape(str(cand)))
+            if not is_valid_sheet_candidate(cleaned):
+                continue
+            notes = count_playable_notes(cleaned)
+            if notes > best_notes:
+                best_notes = notes
+                best_sheet = cleaned
+        return best_sheet
+
+    def _collect_json_sheet_values(self, obj, target_keys, out):
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                if k in target_keys and isinstance(v, str) and len(v) > 10:
+                    out.append(v)
+                else:
+                    self._collect_json_sheet_values(v, target_keys, out)
+        elif isinstance(obj, list):
+            for item in obj:
+                self._collect_json_sheet_values(item, target_keys, out)
+
+    @staticmethod
+    def _resolve_rsc_ref(rsc_bytes: bytes, ref_id: str):
+        m = re.search(
+            rb"(?:^|\n)" + re.escape(ref_id.encode("ascii")) + rb":T([0-9a-fA-F]+),",
+            rsc_bytes,
+        )
+        if not m:
+            return None
+        length = int(m.group(1), 16)
+        start = m.end()
+        return rsc_bytes[start:start + length].decode("utf-8", errors="ignore")
 
     @staticmethod
     def song_id(song: dict) -> str:
@@ -1491,29 +1609,49 @@ class SheetPipelineEngine:
     def extract_vpsheet_max_notes(self, html_text: str):
         if not html_text:
             return None
-        candidates = []
 
-        for m in re.finditer(r'"(?:textSheet|text)"\s*:\s*"((?:\\.|[^"\\])*)"', html_text):
-            clean = self._decode_json_str(m.group(1))
-            if len(clean) > 15:
-                candidates.append(clean)
+        # Tier 1: Explicit textSheet/text_sheet inside Next.js App Router RSC payload
+        rsc_text = self._extract_next_f_payload(html_text)
+        if rsc_text:
+            rsc_bytes = rsc_text.encode("utf-8", errors="ignore")
+            t1 = []
+            for m in re.finditer(r'"(?:textSheet|text_sheet)"\s*:\s*"((?:\\.|[^"\\])*)"', rsc_text):
+                val = self._decode_json_str(m.group(1))
+                if val.startswith("$") and re.fullmatch(r"\$[0-9a-zA-Z]+", val):
+                    resolved = self._resolve_rsc_ref(rsc_bytes, val[1:])
+                    if resolved:
+                        t1.append(resolved)
+                else:
+                    t1.append(val)
+            best = self._pick_best_sheet(t1)
+            if best:
+                return best
 
-        soup = BeautifulSoup(html_text, 'html.parser')
-        for pre in soup.find_all('pre'):
-            clean = pre.get_text()
-            if len(clean) > 15:
-                candidates.append(clean)
+        # Tier 2: Explicit textSheet/text_sheet directly in HTML (skip JSON-LD FAQ schema)
+        no_ld = self._strip_ld_json_scripts(html_text)
+        t2 = [
+            self._decode_json_str(m.group(1))
+            for m in re.finditer(r'"(?:textSheet|text_sheet)"\s*:\s*"((?:\\.|[^"\\])*)"', no_ld)
+        ]
+        best = self._pick_best_sheet(t2)
+        if best:
+            return best
 
-        best_sheet, max_notes = None, 0
-        note_pattern = re.compile(r"[\w\[\]\!\@\$\%\^\*\(\)]")
-        for cand in candidates:
-            if "<div" in cand or "<script" in cand or "function(" in cand:
-                continue
-            note_count = len(note_pattern.findall(cand))
-            if note_count > max_notes:
-                max_notes = note_count
-                best_sheet = cand
-        return best_sheet
+        # Tier 3: Actual <pre> blocks in rendered HTML
+        soup = BeautifulSoup(no_ld, 'html.parser')
+        for bad in soup.select("script, style, nav, footer, header"):
+            bad.decompose()
+        t3 = [pre.get_text("\n") for pre in soup.find_all('pre')]
+        best = self._pick_best_sheet(t3)
+        if best:
+            return best
+
+        # Tier 4: Fallback to "sheet"/"content" JSON keys (NEVER generic "text")
+        t4 = [
+            self._decode_json_str(m.group(1))
+            for m in re.finditer(r'"(?:sheet|content)"\s*:\s*"((?:\\.|[^"\\])*)"', no_ld)
+        ]
+        return self._pick_best_sheet(t4)
 
     def _fetch_from_source(self, source: str, slug: str):
         sess = self._get_session()
@@ -1530,15 +1668,17 @@ class SheetPipelineEngine:
                         sheet_obj = pp.get('sheet', {}) or pp.get('data', {})
                         content = sheet_obj.get('content') or sheet_obj.get('sheet') or sheet_obj.get('textSheet')
                         if content and len(str(content)) > 10:
-                            return sanitize_piano_sheet(html.unescape(str(content)))
+                            cleaned = sanitize_piano_sheet(html.unescape(str(content)))
+                            if is_valid_sheet_candidate(cleaned):
+                                return cleaned
                 except Exception:
                     pass
 
                 m = re.search(r'"content"\s*:\s*"((?:\\.|[^"\\])*)"', html_text)
                 if m:
-                    decoded = self._decode_json_str(m.group(1))
-                    if len(decoded) > 10:
-                        return sanitize_piano_sheet(html.unescape(decoded))
+                    decoded = sanitize_piano_sheet(html.unescape(self._decode_json_str(m.group(1))))
+                    if is_valid_sheet_candidate(decoded):
+                        return decoded
 
                 toks = re.findall(r'<span id="token-\d+"[^>]*>(.*?)</span>', html_text)
                 if toks:
@@ -1556,16 +1696,19 @@ class SheetPipelineEngine:
                     if script and script.string:
                         data = json.loads(script.string)
                         pp = data.get('props', {}).get('pageProps', {})
-                        sheet_obj = pp.get('sheet', {}) or pp
-                        ts = sheet_obj.get('textSheet') or sheet_obj.get('content') or sheet_obj.get('sheet')
-                        if ts and len(str(ts)) > 10:
-                            return sanitize_piano_sheet(html.unescape(str(ts)))
+                        cands = []
+                        self._collect_json_sheet_values(
+                            pp, ("textSheet", "text_sheet", "content", "sheet"), cands
+                        )
+                        best = self._pick_best_sheet(cands)
+                        if best:
+                            return best
                 except Exception:
                     pass
 
                 extracted = self.extract_vpsheet_max_notes(html_text)
-                if extracted and len(extracted) > 10:
-                    return sanitize_piano_sheet(html.unescape(extracted))
+                if extracted:
+                    return extracted
 
         elif source == "virtualpiano":
             resp = sess.get(f"https://virtualpiano.net/music-sheet/{slug}/", timeout=8)
@@ -1601,11 +1744,21 @@ class SheetPipelineEngine:
             with self.lock:
                 cached = self.sheets_cache.get(sid)
             if cached:
-                return cached, "cache"
+                cleaned = sanitize_piano_sheet(cached)
+                if is_valid_sheet_candidate(cleaned):
+                    return cleaned, "cache"
+                # Evict poisoned cache entry (e.g. old FAQ prose) and re-fetch
+                with self.lock:
+                    self.sheets_cache.pop(sid, None)
+                    cache_copy = dict(self.sheets_cache)
+                try:
+                    atomic_write_json(self.sheets_cache_path, cache_copy)
+                except Exception:
+                    pass
 
         try:
             content = self._fetch_from_source(song["source"], song["slug"])
-            if content and len(content) > 5:
+            if content and is_valid_sheet_candidate(content):
                 self._save_sheet_cache(sid, content)
                 return content, song["source"]
         except Exception as e:
@@ -1623,7 +1776,7 @@ class SheetPipelineEngine:
         for alt in alts[:2]:
             try:
                 content = self._fetch_from_source(alt["source"], alt["slug"])
-                if content and len(content) > 5:
+                if content and is_valid_sheet_candidate(content):
                     self._save_sheet_cache(sid, content)
                     return content, f"fallback: {alt['source']}"
             except Exception:
