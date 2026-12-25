@@ -55,12 +55,16 @@ def format_duration(seconds: float) -> str:
 def atomic_write_json(path: str, data):
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+        json.dump(data, f, ensure_ascii=False)
     os.replace(tmp, path)
 
 
 def normalize_key(text: str) -> str:
     return re.sub(r"[\s\W]", "", text.lower())
+
+
+def condense_text(text: str) -> str:
+    return re.sub(r"[\s\W_]", "", text.lower())
 
 
 user32 = ctypes.windll.user32
@@ -75,15 +79,18 @@ VK_F8 = 0x77   # Emergency Stop
 VK_F9 = 0x78   # Slower
 VK_F10 = 0x79  # Faster
 
+# Unique magic key color for transparent bubble corners on Windows
+BUBBLE_TRANS_KEY = "#02FE03"
+
 # =============================================================
 # SETTINGS & THEMES
 # =============================================================
 
 ALL_PROVIDERS = ("playpianosheets", "vpsheet", "virtualpiano")
 PROVIDER_LABELS = {
-    "playpianosheets": "PlayPianoSheets (playpianosheets.com)",
-    "vpsheet": "VPSheet (vpsheet.com)",
-    "virtualpiano": "VirtualPiano (virtualpiano.net)",
+    "playpianosheets": "PlayPianoSheets",
+    "vpsheet": "VPSheet",
+    "virtualpiano": "VirtualPiano",
 }
 
 DEFAULT_SETTINGS = {
@@ -108,7 +115,7 @@ THEMES = {
         "list_bg": "#121218",
         "fg": "#E1E1E6",
         "muted": "#A0A0B0",
-        "border": "#22222A",
+        "border": "#2A2A35",
         "btn_bg": "#181820",
         "btn_fg": "#FFFFFF",
         "btn_active_bg": "#FFFFFF",
@@ -121,6 +128,7 @@ THEMES = {
         "sel_bg": "#FFFFFF",
         "sel_fg": "#000000",
         "accent": "#38BDF8",
+        "ok": "#34D399",
         "warn": "#FF9F0A",
         "danger": "#FF3B30",
         "trough": "#16161D",
@@ -143,7 +151,7 @@ THEMES = {
         "list_bg": "#0D1526",
         "fg": "#E6EEFF",
         "muted": "#8FA6CE",
-        "border": "#223457",
+        "border": "#263B63",
         "btn_bg": "#162442",
         "btn_fg": "#E6EEFF",
         "btn_active_bg": "#60A5FA",
@@ -156,6 +164,7 @@ THEMES = {
         "sel_bg": "#60A5FA",
         "sel_fg": "#080D1A",
         "accent": "#38BDF8",
+        "ok": "#34D399",
         "warn": "#FBBF24",
         "danger": "#FB7185",
         "trough": "#13203A",
@@ -178,7 +187,7 @@ THEMES = {
         "list_bg": "#0B1812",
         "fg": "#D1FAE5",
         "muted": "#75B093",
-        "border": "#1F4231",
+        "border": "#244D39",
         "btn_bg": "#132A1F",
         "btn_fg": "#D1FAE5",
         "btn_active_bg": "#10B981",
@@ -191,6 +200,7 @@ THEMES = {
         "sel_bg": "#10B981",
         "sel_fg": "#05110B",
         "accent": "#34D399",
+        "ok": "#6EE7B7",
         "warn": "#FBBF24",
         "danger": "#F87171",
         "trough": "#12281E",
@@ -213,7 +223,7 @@ THEMES = {
         "list_bg": "#140D1F",
         "fg": "#F3E8FF",
         "muted": "#B094D4",
-        "border": "#33224C",
+        "border": "#3B2759",
         "btn_bg": "#231736",
         "btn_fg": "#F3E8FF",
         "btn_active_bg": "#C084FC",
@@ -226,6 +236,7 @@ THEMES = {
         "sel_bg": "#C084FC",
         "sel_fg": "#10081A",
         "accent": "#E879F9",
+        "ok": "#34D399",
         "warn": "#FBBF24",
         "danger": "#FB7185",
         "trough": "#211534",
@@ -248,11 +259,11 @@ THEMES = {
         "list_bg": "#150D10",
         "fg": "#FFE4E6",
         "muted": "#C98D96",
-        "border": "#3C2028",
+        "border": "#482630",
         "btn_bg": "#26161C",
         "btn_fg": "#FFE4E6",
         "btn_active_bg": "#F43F5E",
-        "btn_active_fg": "#14070A",
+        "btn_active_fg": "#FFFFFF",
         "btn_disabled_bg": "#120B0E",
         "btn_disabled_fg": "#5E3942",
         "action_bg": "#F43F5E",
@@ -261,6 +272,7 @@ THEMES = {
         "sel_bg": "#F43F5E",
         "sel_fg": "#FFFFFF",
         "accent": "#FB7185",
+        "ok": "#34D399",
         "warn": "#F59E0B",
         "danger": "#FF453A",
         "trough": "#24151B",
@@ -283,7 +295,7 @@ THEMES = {
         "list_bg": "#FFFFFF",
         "fg": "#111827",
         "muted": "#6B7280",
-        "border": "#D1D5DB",
+        "border": "#CBD5E1",
         "btn_bg": "#E5E7EB",
         "btn_fg": "#111827",
         "btn_active_bg": "#111827",
@@ -296,6 +308,7 @@ THEMES = {
         "sel_bg": "#2563EB",
         "sel_fg": "#FFFFFF",
         "accent": "#2563EB",
+        "ok": "#059669",
         "warn": "#D97706",
         "danger": "#DC2626",
         "trough": "#E5E7EB",
@@ -303,7 +316,7 @@ THEMES = {
         "scroll_trough": "#F3F4F6",
         "scroll_active": "#6B7280",
         "white_key": "#FFFFFF",
-        "white_key_outline": "#D1D5DB",
+        "white_key_outline": "#CBD5E1",
         "black_key": "#1F2937",
         "black_key_outline": "#111827",
         "active_white": "#93C5FD",
@@ -340,7 +353,6 @@ class SettingsManager:
         except Exception:
             pass
 
-        # Guarantee at least one provider is enabled
         if not any(cfg["providers"].get(p, False) for p in ALL_PROVIDERS):
             cfg["providers"] = dict(DEFAULT_SETTINGS["providers"])
 
@@ -906,7 +918,7 @@ def convert_midi_to_vp(midi_path: str, chord_window: float = 0.025):
 
 
 # =============================================================
-# CATALOG & SHEET PIPELINE ENGINE (WITH DISK CACHE)
+# CATALOG & SHEET PIPELINE ENGINE (ORIGIN-AWARE CACHE v2)
 # =============================================================
 
 CORE_GITHUB_INDEX_URLS = [
@@ -919,8 +931,10 @@ CORE_GITHUB_INDEX_URLS = [
 
 IMPROVED_GITHUB_INDEX_URLS = [
     "https://raw.githubusercontent.com/rblxautopiano-alt/autopiano/refs/heads/main/piano_upgrade%20(1to4).txt",
+    "https://raw.githubusercontent.com/rblxautopiano-alt/autopiano/refs/heads/main/piano_sheet(1to4-iteration2).txt",
 ]
 
+CACHE_VERSION = 2
 CATALOG_TTL_SECONDS = 24 * 3600
 
 
@@ -935,11 +949,24 @@ class SheetPipelineEngine:
 
         self.catalog = []
         self.catalog_map = {}
+        self.meta = self._empty_meta()
         self.sheets_cache = {}
         self.favorites = set()
         self.lock = threading.Lock()
 
+        # Background incremental sync state
+        self._sync_lock = threading.Lock()
+        self._syncing_origins = set()
+        self._failed_origins = {}
+        self._sync_active = False
+
         self._load_local_state()
+
+    @staticmethod
+    def _empty_meta():
+        return {
+            "fetched_origins": [],
+        }
 
     def _get_session(self) -> requests.Session:
         sess = getattr(self._thread_local, "session", None)
@@ -1007,60 +1034,161 @@ class SheetPipelineEngine:
         except Exception:
             pass
 
-    def _load_catalog_cache(self, allow_expired: bool = False) -> bool:
+    def get_active_origins(self) -> set:
+        origins = set()
+        if self.settings.get("enable_core_github_index", True):
+            origins.add("core_github")
+        if self.settings.get("enable_improved_index", False):
+            origins.add("improved_github")
+        for u in self.settings.get("custom_index_urls", []):
+            u = str(u).strip()
+            if u.startswith("http://") or u.startswith("https://"):
+                origins.add(f"custom:{u}")
+        for p in self.settings.enabled_providers():
+            origins.add(f"sitemap:{p}")
+        return origins
+
+    def get_missing_origins(self) -> list:
+        active = self.get_active_origins()
+        with self.lock:
+            fetched = set(self.meta.get("fetched_origins", []))
+        return sorted(active - fetched)
+
+    def get_origin_counts(self) -> dict:
+        enabled = self.settings.enabled_providers()
+        counts = {}
+        with self.lock:
+            for it in self.catalog:
+                src = it["source"]
+                origins = it.get("origins", [])
+                for o in origins:
+                    # For index stats, count songs belonging to currently enabled providers
+                    if src in enabled or o == f"sitemap:{src}":
+                        counts[o] = counts.get(o, 0) + 1
+        return counts
+
+    def is_origin_fetched(self, origin: str) -> bool:
+        with self.lock:
+            return origin in self.meta.get("fetched_origins", [])
+
+    def is_origin_syncing(self, origin: str) -> bool:
+        with self._sync_lock:
+            return origin in self._syncing_origins
+
+    def get_origin_error(self, origin: str):
+        with self._sync_lock:
+            return self._failed_origins.get(origin)
+
+    def _rebuild_search_index_locked(self):
+        enabled = self.settings.enabled_providers()
+        active_origins = self.get_active_origins()
+        active_count = 0
+
+        for item in self.catalog:
+            origins = item.get("origins", [])
+            active_item_origins = [o for o in origins if o in active_origins]
+            is_active = (item["source"] in enabled) and bool(active_item_origins)
+            item["_active"] = is_active
+            if is_active:
+                active_count += 1
+                origin_tags = item.get("originTags", {})
+                tag_parts = [origin_tags[o] for o in active_item_origins if o in origin_tags and origin_tags[o]]
+                searchable = item["baseSearchable"]
+                if tag_parts:
+                    searchable = searchable + " " + " ".join(tag_parts)
+                item["_searchable"] = searchable
+                item["_condensed"] = condense_text(searchable)
+        return active_count
+
+    def rebuild_active_index(self) -> int:
+        with self.lock:
+            return self._rebuild_search_index_locked()
+
+    def _load_catalog_cache(self, allow_expired: bool = False):
+        """Returns ('ok' | 'expired' | 'miss')."""
         try:
             if not os.path.exists(self.catalog_cache_path):
-                return False
+                return "miss"
             with open(self.catalog_cache_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
+            if data.get("version") != CACHE_VERSION:
+                return "miss"
             ts = data.get("timestamp", 0)
             items = data.get("items", [])
+            meta = data.get("meta", self._empty_meta())
             if not items:
-                return False
-            if not allow_expired and (time.time() - ts) > CATALOG_TTL_SECONDS:
-                return False
+                return "miss"
+            expired = (time.time() - ts) > CATALOG_TTL_SECONDS
+            if expired and not allow_expired:
+                return "expired"
             with self.lock:
                 self.catalog = items
+                self.meta = {
+                    "fetched_origins": list(meta.get("fetched_origins", [])),
+                }
                 self.catalog_map = {
                     f"{normalize_key(it['rawTitle'])}_{it['source']}": it
                     for it in items
                 }
-            return True
+                self._rebuild_search_index_locked()
+            return "expired" if expired else "ok"
         except Exception:
-            return False
+            return "miss"
 
     def _save_catalog_cache(self):
         try:
             with self.lock:
-                items = list(self.catalog)
+                # Strip ephemeral underscore fields before saving
+                clean_items = []
+                for it in self.catalog:
+                    clean_items.append({
+                        "title": it["title"],
+                        "rawTitle": it["rawTitle"],
+                        "slug": it["slug"],
+                        "source": it["source"],
+                        "sheet": it.get("sheet"),
+                        "cleanTitle": it["cleanTitle"],
+                        "cleanSlug": it["cleanSlug"],
+                        "baseSearchable": it["baseSearchable"],
+                        "origins": list(it.get("origins", [])),
+                        "originTags": dict(it.get("originTags", {})),
+                    })
+                meta_copy = {
+                    "fetched_origins": sorted(set(self.meta.get("fetched_origins", []))),
+                }
             atomic_write_json(self.catalog_cache_path, {
+                "version": CACHE_VERSION,
                 "timestamp": time.time(),
-                "items": items,
+                "meta": meta_copy,
+                "items": clean_items,
             })
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"Cache save error: {e}")
 
-    def _add_song(self, title, slug, source, sheet=None, custom_tags=""):
+    def _add_song(self, title, slug, source, origin, sheet=None, custom_tags=""):
         slug_clean = slug.lower().strip()
         if not slug_clean or len(slug_clean) < 2:
             return
 
         clean_key = f"{normalize_key(title)}_{source}"
-        normalized_tags = re.sub(r"[/\_,\-]", " ", custom_tags).lower()
-        condensed_tags = normalize_key(normalized_tags).replace("_", "")
+        normalized_tags = re.sub(r"[/\_,\-]", " ", custom_tags).lower().strip()
 
         with self.lock:
             if clean_key in self.catalog_map:
                 existing = self.catalog_map[clean_key]
-                if normalized_tags and normalized_tags not in existing["searchableText"]:
-                    existing["searchableText"] += " " + normalized_tags
-                    existing["condensedSearchable"] += condensed_tags
+                origins = existing.setdefault("origins", [])
+                if origin not in origins:
+                    origins.append(origin)
+                if normalized_tags:
+                    otags = existing.setdefault("originTags", {})
+                    prev = otags.get(origin, "")
+                    if normalized_tags not in prev:
+                        otags[origin] = (prev + " " + normalized_tags).strip()
                 if sheet and not existing.get("sheet"):
                     existing["sheet"] = sheet
             else:
                 display_title = title if "[" in title else f"{title} [{source.title()}]"
-                searchable = f"{display_title} {slug_clean} {normalized_tags}".lower()
-                condensed = normalize_key(searchable).replace("_", "")
+                base_searchable = f"{display_title} {slug_clean}".lower()
                 item = {
                     "title": display_title,
                     "rawTitle": title,
@@ -1069,146 +1197,249 @@ class SheetPipelineEngine:
                     "sheet": sheet,
                     "cleanTitle": normalize_key(display_title),
                     "cleanSlug": slug_clean,
-                    "searchableText": searchable,
-                    "condensedSearchable": condensed,
+                    "baseSearchable": base_searchable,
+                    "origins": [origin],
+                    "originTags": {origin: normalized_tags} if normalized_tags else {},
                 }
                 self.catalog.append(item)
                 self.catalog_map[clean_key] = item
 
-    def _build_github_urls(self):
-        urls = []
-        if self.settings.get("enable_core_github_index", True):
-            urls.extend(CORE_GITHUB_INDEX_URLS)
-        if self.settings.get("enable_improved_index", False):
-            urls.extend(IMPROVED_GITHUB_INDEX_URLS)
-        for u in self.settings.get("custom_index_urls", []):
-            u = str(u).strip()
-            if u.startswith("http://") or u.startswith("https://"):
-                urls.append(u)
-        # Preserve order, deduplicate
-        seen = set()
-        out = []
-        for u in urls:
-            if u not in seen:
-                seen.add(u)
-                out.append(u)
-        return out
+    def _fetch_github_url(self, url: str, origin: str) -> bool:
+        try:
+            resp = self._get_session().get(url, timeout=12)
+            if resp.status_code != 200:
+                print(f"GitHub HTTP {resp.status_code}: {url}")
+                return False
+            for line in resp.text.splitlines():
+                line = line.strip()
+                if not line or line.startswith("#") or line.startswith("//"):
+                    continue
 
-    def init_catalog_async(self, status_cb, force_refresh: bool = False):
-        if not force_refresh and self._load_catalog_cache(allow_expired=False):
-            enabled = self.settings.enabled_providers()
-            with self.lock:
-                total = len(self.catalog)
-                visible = sum(1 for it in self.catalog if it["source"] in enabled)
-            status_cb(f"Ready — {visible} songs shown ({total} cached)")
-            return
+                tags_str = ""
+                if " - " in line:
+                    parts = line.split(" - ")
+                    title_src = parts[0].strip()
+                    tags_str = " ".join(parts[1:]).strip()
+                else:
+                    title_src = line
 
-        status_cb("Fetching GitHub Indexes & Web Sitemaps...")
-        if force_refresh:
+                match = re.match(r"^(.*?)\s*\[([^\]]+)\]$", title_src.strip())
+                if match:
+                    raw_title = match.group(1).strip()
+                    src_bracket = match.group(2).strip().lower()
+                else:
+                    raw_title = title_src.strip()
+                    src_bracket = "vpsheet"
+
+                if "virtualpiano" in src_bracket:
+                    source = "virtualpiano"
+                elif "playpianosheets" in src_bracket:
+                    source = "playpianosheets"
+                else:
+                    source = "vpsheet"
+
+                slug = re.sub(r"[^\w\-_]", "", raw_title.lower().replace(" ", "-"))
+                full_tags = f"{tags_str} {line}".lower()
+                self._add_song(raw_title, slug, source, origin=origin, custom_tags=full_tags)
+            return True
+        except Exception as e:
+            print(f"GitHub fetch error ({url}): {e}")
+            return False
+
+    def _fetch_sitemap_url(self, url: str, source: str, pattern: str, origin: str) -> bool:
+        try:
+            resp = self._get_session().get(url, timeout=8)
+            if resp.status_code != 200:
+                return False
+            for slug in set(re.findall(pattern, resp.text)):
+                if slug.lower() not in ("all", "maker", "updates", "search", "category", "tag"):
+                    self._add_song(slug.replace("-", " ").title(), slug, source, origin=origin)
+            return True
+        except Exception as e:
+            print(f"Sitemap error ({url}): {e}")
+            return False
+
+    def _fetch_origin_group(self, origin: str) -> tuple:
+        """Fetch one origin tag. Returns (ok: bool, err_msg: str|None)."""
+        urls_ok = 0
+        total = 0
+        if origin == "core_github":
+            with ThreadPoolExecutor(max_workers=5) as ex:
+                results = list(ex.map(lambda u: self._fetch_github_url(u, origin), CORE_GITHUB_INDEX_URLS))
+            total = len(results)
+            urls_ok = sum(1 for r in results if r)
+        elif origin == "improved_github":
+            total = len(IMPROVED_GITHUB_INDEX_URLS)
+            urls_ok = sum(1 for u in IMPROVED_GITHUB_INDEX_URLS if self._fetch_github_url(u, origin))
+        elif origin.startswith("custom:"):
+            url = origin[len("custom:"):]
+            total = 1
+            urls_ok = 1 if self._fetch_github_url(url, origin) else 0
+        elif origin == "sitemap:playpianosheets":
+            sms = [f"https://playpianosheets.com/{sm}" for sm in ("sitemap-0.xml", "sitemap-1.xml", "sitemap-2.xml", "sitemap.xml")]
+            with ThreadPoolExecutor(max_workers=4) as ex:
+                results = list(ex.map(
+                    lambda u: self._fetch_sitemap_url(u, "playpianosheets", r"playpianosheets\.com/sheets/([\w\-_]+)", origin),
+                    sms,
+                ))
+            total = len(results)
+            urls_ok = sum(1 for r in results if r)
+        elif origin == "sitemap:vpsheet":
+            total = 1
+            urls_ok = 1 if self._fetch_sitemap_url(
+                "https://vpsheet.com/sitemap.xml", "vpsheet", r"vpsheet\.com/sheet/([\w\-_]+)", origin
+            ) else 0
+        elif origin == "sitemap:virtualpiano":
+            sms = [f"https://virtualpiano.net/{sm}" for sm in (
+                "music_sheet-sitemap.xml", "music_sheet-sitemap1.xml", "wp-sitemap-posts-music_sheet-1.xml"
+            )]
+            with ThreadPoolExecutor(max_workers=3) as ex:
+                results = list(ex.map(
+                    lambda u: self._fetch_sitemap_url(u, "virtualpiano", r"virtualpiano\.net/music-sheet/([\w\-_]+)", origin),
+                    sms,
+                ))
+            total = len(results)
+            urls_ok = sum(1 for r in results if r)
+
+        if urls_ok > 0:
+            return True, None
+        return False, f"Failed ({urls_ok}/{total})"
+
+    def sync_origins(self, origins_to_fetch, status_cb, on_done_cb=None, clear_all: bool = False):
+        """Synchronously fetches the given origins and merges into the live catalog."""
+        if clear_all:
             with self.lock:
                 self.catalog = []
                 self.catalog_map = {}
+                self.meta = self._empty_meta()
+            with self._sync_lock:
+                self._failed_origins.clear()
 
-        enabled_providers = self.settings.enabled_providers()
-        github_urls = self._build_github_urls()
+        origins = [o for o in origins_to_fetch]
+        if not origins:
+            active_count = self.rebuild_active_index()
+            status_cb(f"Ready — {active_count} active songs")
+            if on_done_cb:
+                on_done_cb()
+            return
 
-        def fetch_github(url):
-            try:
-                resp = self._get_session().get(url, timeout=12)
-                if resp.status_code == 200:
-                    for line in resp.text.splitlines():
-                        line = line.strip()
-                        if not line:
-                            continue
+        with self._sync_lock:
+            for o in origins:
+                self._syncing_origins.add(o)
+                self._failed_origins.pop(o, None)
 
-                        tags_str = ""
-                        if " - " in line:
-                            parts = line.split(" - ")
-                            title_src = parts[0].strip()
-                            tags_str = " ".join(parts[1:]).strip()
-                        else:
-                            title_src = line
+        pretty = [o.replace("sitemap:", "").replace("_github", "") for o in origins]
+        status_cb(f"Syncing: {', '.join(pretty[:3])}{'...' if len(pretty) > 3 else ''}")
 
-                        match = re.match(r"^(.*?)\s*\[([^\]]+)\]$", title_src.strip())
-                        if match:
-                            raw_title = match.group(1).strip()
-                            src_bracket = match.group(2).strip().lower()
-                        else:
-                            raw_title = title_src.strip()
-                            src_bracket = "vpsheet"
+        try:
+            with ThreadPoolExecutor(max_workers=min(6, max(1, len(origins)))) as ex:
+                futures = {o: ex.submit(self._fetch_origin_group, o) for o in origins}
+                for o, fut in futures.items():
+                    ok, err = fut.result()
+                    if ok:
+                        with self.lock:
+                            if o not in self.meta["fetched_origins"]:
+                                self.meta["fetched_origins"].append(o)
+                        with self._sync_lock:
+                            self._failed_origins.pop(o, None)
+                    else:
+                        with self._sync_lock:
+                            self._failed_origins[o] = err or "Failed"
 
-                        if "virtualpiano" in src_bracket:
-                            source = "virtualpiano"
-                        elif "playpianosheets" in src_bracket:
-                            source = "playpianosheets"
-                        else:
-                            source = "vpsheet"
-
-                        slug = re.sub(r"[^\w\-_]", "", raw_title.lower().replace(" ", "-"))
-                        full_tags = f"{tags_str} {line}".lower()
-                        self._add_song(raw_title, slug, source, custom_tags=full_tags)
-            except Exception as e:
-                print(f"GitHub fetch error ({url}): {e}")
-
-        def fetch_sitemap(url, source, pattern):
-            try:
-                resp = self._get_session().get(url, timeout=8)
-                if resp.status_code == 200:
-                    for slug in set(re.findall(pattern, resp.text)):
-                        if slug.lower() not in ("all", "maker", "updates", "search", "category", "tag"):
-                            self._add_song(slug.replace("-", " ").title(), slug, source)
-            except Exception as e:
-                print(f"Sitemap error ({url}): {e}")
-
-        with ThreadPoolExecutor(max_workers=10) as executor:
-            futures = [executor.submit(fetch_github, url) for url in github_urls]
-            if "playpianosheets" in enabled_providers:
-                for sm in ["sitemap-0.xml", "sitemap-1.xml", "sitemap-2.xml", "sitemap.xml"]:
-                    futures.append(executor.submit(
-                        fetch_sitemap,
-                        f"https://playpianosheets.com/{sm}",
-                        "playpianosheets",
-                        r"playpianosheets\.com/sheets/([\w\-_]+)",
-                    ))
-            if "vpsheet" in enabled_providers:
-                futures.append(executor.submit(
-                    fetch_sitemap,
-                    "https://vpsheet.com/sitemap.xml",
-                    "vpsheet",
-                    r"vpsheet\.com/sheet/([\w\-_]+)",
-                ))
-            if "virtualpiano" in enabled_providers:
-                for sm in ["music_sheet-sitemap.xml", "music_sheet-sitemap1.xml", "wp-sitemap-posts-music_sheet-1.xml"]:
-                    futures.append(executor.submit(
-                        fetch_sitemap,
-                        f"https://virtualpiano.net/{sm}",
-                        "virtualpiano",
-                        r"virtualpiano\.net/music-sheet/([\w\-_]+)",
-                    ))
-            for f in futures:
-                f.result()
-
-        with self.lock:
-            has_items = len(self.catalog) > 0
-            if has_items:
-                self.catalog.sort(key=lambda x: x["title"].lower())
-                total = len(self.catalog)
-                visible = sum(1 for it in self.catalog if it["source"] in enabled_providers)
-
-        if has_items:
-            self._save_catalog_cache()
-            status_cb(f"Ready — {visible} songs indexed ({total} total)")
-        elif self._load_catalog_cache(allow_expired=True):
             with self.lock:
-                count = len(self.catalog)
-            status_cb(f"Offline mode — {count} songs from expired cache")
-        else:
-            status_cb("Failed to fetch catalog (check connection)")
+                if self.catalog:
+                    self.catalog.sort(key=lambda x: x["title"].lower())
+                active_count = self._rebuild_search_index_locked()
+                total_count = len(self.catalog)
+
+            if total_count > 0:
+                self._save_catalog_cache()
+                with self._sync_lock:
+                    n_fail = len([o for o in origins if o in self._failed_origins])
+                if n_fail:
+                    status_cb(f"Ready — {active_count} active songs ({n_fail} source(s) failed)")
+                else:
+                    status_cb(f"Ready — {active_count} active songs ({total_count} cached)")
+            else:
+                status_cb("Failed to fetch catalog (check connection)")
+        finally:
+            with self._sync_lock:
+                for o in origins:
+                    self._syncing_origins.discard(o)
+            if on_done_cb:
+                on_done_cb()
+
+    def ensure_active_origins_async(self, status_cb, on_update_cb=None):
+        """Immediately rebuilds active view, then auto-fetches any newly enabled unfetched origins."""
+        self.rebuild_active_index()
+        if on_update_cb:
+            on_update_cb()
+
+        with self._sync_lock:
+            if self._sync_active:
+                return
+            missing = [o for o in self.get_missing_origins() if o not in self._syncing_origins]
+            if not missing:
+                return
+            self._sync_active = True
+
+        def worker():
+            try:
+                while True:
+                    with self._sync_lock:
+                        next_missing = [o for o in self.get_missing_origins() if o not in self._syncing_origins and o not in self._failed_origins]
+                    if not next_missing:
+                        break
+                    self.sync_origins(next_missing, status_cb, on_done_cb=on_update_cb, clear_all=False)
+            finally:
+                with self._sync_lock:
+                    self._sync_active = False
+                if on_update_cb:
+                    on_update_cb()
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def clear_origin_errors(self, origins=None):
+        with self._sync_lock:
+            if origins is None:
+                self._failed_origins.clear()
+            else:
+                for o in origins:
+                    self._failed_origins.pop(o, None)
+
+    def init_catalog_async(self, status_cb, force_refresh: bool = False, on_update_cb=None):
+        if force_refresh:
+            self.clear_origin_errors()
+            self.sync_origins(sorted(self.get_active_origins()), status_cb, on_done_cb=on_update_cb, clear_all=True)
+            return
+
+        cache_state = self._load_catalog_cache(allow_expired=False)
+        if cache_state == "ok":
+            active_count = self.rebuild_active_index()
+            with self.lock:
+                total = len(self.catalog)
+            status_cb(f"Ready — {active_count} active songs ({total} cached)")
+            if on_update_cb:
+                on_update_cb()
+            # Automatically fetch any newly enabled origin that wasn't in the cache
+            missing = self.get_missing_origins()
+            if missing:
+                self.sync_origins(missing, status_cb, on_done_cb=on_update_cb, clear_all=False)
+            return
+
+        # Cache miss or expired: try fetching fresh for active origins
+        self.sync_origins(sorted(self.get_active_origins()), status_cb, on_done_cb=on_update_cb, clear_all=True)
+        with self.lock:
+            empty = len(self.catalog) == 0
+        if empty and self._load_catalog_cache(allow_expired=True) != "miss":
+            active_count = self.rebuild_active_index()
+            status_cb(f"Offline mode — {active_count} songs from expired cache")
+            if on_update_cb:
+                on_update_cb()
 
     def search_fuzzy(self, query: str, favs_only: bool = False):
-        enabled = self.settings.enabled_providers()
         with self.lock:
-            snapshot = [it for it in self.catalog if it["source"] in enabled]
+            snapshot = [it for it in self.catalog if it.get("_active", False)]
             favs = set(self.favorites)
 
         if favs_only:
@@ -1218,14 +1449,14 @@ class SheetPipelineEngine:
         if not q_raw:
             return snapshot
 
-        q_clean = normalize_key(q_raw).replace("_", "")
+        q_clean = condense_text(q_raw)
         tokens = re.findall(r'\w+', q_raw)
-        tokens_clean = [normalize_key(tok).replace("_", "") for tok in tokens if tok]
+        tokens_clean = [condense_text(tok) for tok in tokens if tok]
 
         scored = []
         for item in snapshot:
-            searchable = item["searchableText"]
-            condensed = item["condensedSearchable"]
+            searchable = item.get("_searchable", item["baseSearchable"])
+            condensed = item.get("_condensed", condense_text(searchable))
             score = 0.0
 
             if q_clean in condensed or q_clean in searchable:
@@ -1380,7 +1611,6 @@ class SheetPipelineEngine:
         except Exception as e:
             print(f"Sheet fetch error ({song['title']}): {e}")
 
-        # Fallback only across currently enabled providers
         enabled = self.settings.enabled_providers()
         base_clean = normalize_key(song["rawTitle"])
         with self.lock:
@@ -1403,7 +1633,291 @@ class SheetPipelineEngine:
 
 
 # =============================================================
-# MONOCHROME / THEMED PRO GUI
+# SPEECH-BUBBLE CALLOUT POINTING TO SETTINGS BUTTON
+# =============================================================
+
+class SettingsCalloutBubble:
+    WIDTH = 300
+    HEIGHT = 152
+    ARROW_H = 12
+    ARROW_HALF_W = 10
+    RADIUS = 12
+
+    def __init__(self, app: "PianoAutoplayerGUI"):
+        self.app = app
+        self.root = app.root
+        self.anchor = app.settings_btn
+        self.win = None
+        self.canvas = None
+        self.inner = None
+        self._last_geom = None
+        self._bind_ids = []
+        self._build()
+
+    def _build(self):
+        t = self.app.settings.get_theme()
+        win = tk.Toplevel(self.root)
+        self.win = win
+        win.withdraw()
+        win.overrideredirect(True)
+        win.transient(self.root)
+        win.attributes("-topmost", self.app.topmost_var.get())
+        win.configure(bg=BUBBLE_TRANS_KEY)
+        try:
+            win.wm_attributes("-transparentcolor", BUBBLE_TRANS_KEY)
+        except Exception:
+            pass
+
+        total_h = self.HEIGHT + self.ARROW_H
+        self.canvas = tk.Canvas(
+            win,
+            width=self.WIDTH,
+            height=total_h,
+            bg=BUBBLE_TRANS_KEY,
+            highlightthickness=0,
+            bd=0,
+        )
+        self.canvas.pack()
+
+        self.inner = tk.Frame(self.canvas, bg=t["card"], bd=0, highlightthickness=0)
+
+        self.title_lbl = tk.Label(
+            self.inner,
+            text="Start Here: Enable Essentials",
+            bg=t["card"],
+            fg=t["accent"],
+            font=("Segoe UI", 9, "bold"),
+            anchor="w",
+        )
+        self.title_lbl.pack(fill=tk.X, pady=(0, 4))
+
+        self.body_lbl = tk.Label(
+            self.inner,
+            text=(
+                "Click ⚙ Settings to turn on & download the "
+                "Improved Index Search Links, toggle providers, "
+                "switch themes, or unlock free resizing."
+            ),
+            bg=t["card"],
+            fg=t["fg"],
+            font=("Segoe UI", 8),
+            justify=tk.LEFT,
+            wraplength=self.WIDTH - 30,
+            anchor="w",
+        )
+        self.body_lbl.pack(fill=tk.X, pady=(0, 10))
+
+        self.btn_row = tk.Frame(self.inner, bg=t["card"])
+        self.btn_row.pack(fill=tk.X)
+
+        self.never_btn = tk.Button(
+            self.btn_row,
+            text="Never see",
+            bg=t["btn_bg"],
+            fg=t["muted"],
+            activebackground=t["btn_active_bg"],
+            activeforeground=t["btn_active_fg"],
+            relief="solid",
+            bd=1,
+            font=("Segoe UI", 8),
+            padx=7,
+            pady=2,
+            cursor="hand2",
+            command=self._on_never,
+        )
+        self.never_btn.pack(side=tk.LEFT)
+
+        self.close_btn = tk.Button(
+            self.btn_row,
+            text="Close",
+            bg=t["btn_bg"],
+            fg=t["fg"],
+            activebackground=t["btn_active_bg"],
+            activeforeground=t["btn_active_fg"],
+            relief="solid",
+            bd=1,
+            font=("Segoe UI", 8, "bold"),
+            padx=8,
+            pady=2,
+            cursor="hand2",
+            command=self.destroy,
+        )
+        self.close_btn.pack(side=tk.RIGHT, padx=(5, 0))
+
+        self.open_btn = tk.Button(
+            self.btn_row,
+            text="⚙ Settings",
+            bg=t["action_bg"],
+            fg=t["action_fg"],
+            activebackground=t["action_active_bg"],
+            activeforeground=t["action_fg"],
+            relief="flat",
+            bd=0,
+            font=("Segoe UI", 8, "bold"),
+            padx=9,
+            pady=3,
+            cursor="hand2",
+            command=self._on_open_settings,
+        )
+        self.open_btn.pack(side=tk.RIGHT)
+
+        self._inner_win_id = self.canvas.create_window(0, 0, window=self.inner, anchor="nw")
+
+        # Keep anchored when the main window moves, resizes, minimizes, or restores
+        b1 = self.root.bind("<Configure>", self._on_root_configure, add="+")
+        b2 = self.root.bind("<Unmap>", self._on_root_unmap, add="+")
+        b3 = self.root.bind("<Map>", self._on_root_map, add="+")
+        self._bind_ids = [("<Configure>", b1), ("<Unmap>", b2), ("<Map>", b3)]
+
+        self.reposition(force=True)
+        win.deiconify()
+        win.lift()
+
+    def _draw_bubble(self, arrow_x: int, arrow_on_top: bool):
+        t = self.app.settings.get_theme()
+        c = self.canvas
+        c.delete("bubble_shape")
+
+        w = self.WIDTH
+        h = self.HEIGHT
+        ah = self.ARROW_H
+        aw = self.ARROW_HALF_W
+        r = self.RADIUS
+        fill = t["card"]
+        edge = t["accent"]
+
+        y0 = ah if arrow_on_top else 1
+        y1 = y0 + h - 2
+        x0 = 1
+        x1 = w - 2
+
+        # Clamp arrow cleanly away from rounded corners
+        ax = max(x0 + r + aw + 2, min(x1 - r - aw - 2, arrow_x))
+
+        # Rounded rect fill (2 rects + 4 corner ovals => crisp non-antialiased mask)
+        c.create_rectangle(x0 + r, y0, x1 - r, y1, fill=fill, outline=fill, tags="bubble_shape")
+        c.create_rectangle(x0, y0 + r, x1, y1 - r, fill=fill, outline=fill, tags="bubble_shape")
+        for cx0, cy0 in ((x0, y0), (x1 - 2 * r, y0), (x0, y1 - 2 * r), (x1 - 2 * r, y1 - 2 * r)):
+            c.create_oval(cx0, cy0, cx0 + 2 * r, cy0 + 2 * r, fill=fill, outline=fill, tags="bubble_shape")
+
+        # Rounded rect border
+        c.create_arc(x0, y0, x0 + 2 * r, y0 + 2 * r, start=90, extent=90, style=tk.ARC, outline=edge, width=2, tags="bubble_shape")
+        c.create_arc(x1 - 2 * r, y0, x1, y0 + 2 * r, start=0, extent=90, style=tk.ARC, outline=edge, width=2, tags="bubble_shape")
+        c.create_arc(x0, y1 - 2 * r, x0 + 2 * r, y1, start=180, extent=90, style=tk.ARC, outline=edge, width=2, tags="bubble_shape")
+        c.create_arc(x1 - 2 * r, y1 - 2 * r, x1, y1, start=270, extent=90, style=tk.ARC, outline=edge, width=2, tags="bubble_shape")
+        c.create_line(x0, y0 + r, x0, y1 - r, fill=edge, width=2, tags="bubble_shape")
+        c.create_line(x1, y0 + r, x1, y1 - r, fill=edge, width=2, tags="bubble_shape")
+        c.create_line(x0 + r, y0, x1 - r, y0, fill=edge, width=2, tags="bubble_shape")
+        c.create_line(x0 + r, y1, x1 - r, y1, fill=edge, width=2, tags="bubble_shape")
+
+        # Seamless triangular pointer aimed straight at the Settings button
+        if arrow_on_top:
+            c.create_polygon(ax - aw + 1, y0 + 2, ax, 1, ax + aw - 1, y0 + 2, fill=fill, outline="", tags="bubble_shape")
+            c.create_line(ax - aw, y0, ax, 1, fill=edge, width=2, tags="bubble_shape")
+            c.create_line(ax, 1, ax + aw, y0, fill=edge, width=2, tags="bubble_shape")
+        else:
+            tip_y = y1 + ah - 1
+            c.create_polygon(ax - aw + 1, y1 - 2, ax, tip_y, ax + aw - 1, y1 - 2, fill=fill, outline="", tags="bubble_shape")
+            c.create_line(ax - aw, y1, ax, tip_y, fill=edge, width=2, tags="bubble_shape")
+            c.create_line(ax, tip_y, ax + aw, y1, fill=edge, width=2, tags="bubble_shape")
+
+        c.tag_lower("bubble_shape")
+        c.coords(self._inner_win_id, 14, y0 + 13)
+        c.itemconfigure(self._inner_win_id, width=w - 28, height=h - 24)
+
+    def restyle(self):
+        if not self.exists():
+            return
+        t = self.app.settings.get_theme()
+        self.inner.configure(bg=t["card"])
+        self.btn_row.configure(bg=t["card"])
+        self.title_lbl.configure(bg=t["card"], fg=t["accent"])
+        self.body_lbl.configure(bg=t["card"], fg=t["fg"])
+        self.never_btn.configure(bg=t["btn_bg"], fg=t["muted"], activebackground=t["btn_active_bg"], activeforeground=t["btn_active_fg"])
+        self.close_btn.configure(bg=t["btn_bg"], fg=t["fg"], activebackground=t["btn_active_bg"], activeforeground=t["btn_active_fg"])
+        self.open_btn.configure(bg=t["action_bg"], fg=t["action_fg"], activebackground=t["action_active_bg"], activeforeground=t["action_fg"])
+        self.reposition(force=True)
+
+    def reposition(self, force=False):
+        if not self.exists():
+            return
+        self.root.update_idletasks()
+        if not self.anchor.winfo_ismapped():
+            return
+
+        ax_root = self.anchor.winfo_rootx() + self.anchor.winfo_width() // 2
+        ay_top = self.anchor.winfo_rooty()
+        ay_bot = ay_top + self.anchor.winfo_height()
+
+        sw = self.root.winfo_screenwidth()
+        sh = self.root.winfo_screenheight()
+        total_h = self.HEIGHT + self.ARROW_H
+
+        # Align right side close to the button's right edge so it stays tidy over the app
+        bx = self.anchor.winfo_rootx() + self.anchor.winfo_width() - self.WIDTH + 10
+        bx = max(8, min(sw - self.WIDTH - 8, bx))
+
+        arrow_on_top = (ay_bot + 2 + total_h <= sh - 20)
+        by = (ay_bot + 2) if arrow_on_top else max(8, ay_top - total_h - 2)
+
+        arrow_x_local = ax_root - bx
+        geom_key = (bx, by, arrow_x_local, arrow_on_top)
+        if not force and geom_key == self._last_geom:
+            return
+        self._last_geom = geom_key
+
+        self._draw_bubble(arrow_x_local, arrow_on_top)
+        self.win.geometry(f"{self.WIDTH}x{total_h}+{bx}+{by}")
+
+    def _on_root_configure(self, event):
+        if event.widget is self.root and self.exists():
+            self.reposition()
+
+    def _on_root_unmap(self, event):
+        if event.widget is self.root and self.exists():
+            self.win.withdraw()
+
+    def _on_root_map(self, event):
+        if event.widget is self.root and self.exists():
+            self.win.deiconify()
+            self.reposition(force=True)
+
+    def _on_never(self):
+        self.app.settings.set("hide_startup_popup", True)
+        self.destroy()
+
+    def _on_open_settings(self):
+        self.destroy()
+        self.app._open_settings_dialog()
+
+    def set_topmost(self, top: bool):
+        if self.exists():
+            self.win.attributes("-topmost", top)
+
+    def exists(self) -> bool:
+        return self.win is not None and bool(self.win.winfo_exists())
+
+    def destroy(self):
+        if self.win is None:
+            return
+        for seq, fid in self._bind_ids:
+            try:
+                self.root.unbind(seq, fid)
+            except Exception:
+                pass
+        self._bind_ids.clear()
+        try:
+            if self.win.winfo_exists():
+                self.win.destroy()
+        except Exception:
+            pass
+        self.win = None
+        if self.app._bubble is self:
+            self.app._bubble = None
+
+
+# =============================================================
+# THEMED PRO GUI
 # =============================================================
 
 class PianoAutoplayerGUI:
@@ -1455,7 +1969,10 @@ class PianoAutoplayerGUI:
         self._piano_items = {}
         self._active_piano_chars = set()
         self._settings_win = None
-        self._popup_win = None
+        self._settings_refresh_badges = None
+        self._settings_restyle = None
+        self._bubble = None
+        self._comboboxes = []
 
         self._build_ui()
         self._apply_theme()
@@ -1466,13 +1983,35 @@ class PianoAutoplayerGUI:
         threading.Thread(target=self._init_data_async, args=(False,), daemon=True).start()
 
         if not self.settings.get("hide_startup_popup", False):
-            self.root.after(450, self._show_startup_popup)
+            self.root.after(450, self._show_startup_bubble)
 
     def _apply_resize_policy(self):
         if self.settings.get("unrestricted_resize", False):
             self.root.minsize(1, 1)
         else:
             self.root.minsize(520, 680)
+            self.root.update_idletasks()
+            w = self.root.winfo_width()
+            h = self.root.winfo_height()
+            if w < 520 or h < 680:
+                nw = max(520, w)
+                nh = max(680, h)
+                self.root.geometry(f"{nw}x{nh}")
+
+    @staticmethod
+    def _style_combobox_popdown(cb, t):
+        try:
+            pop = cb.tk.call("ttk::combobox::PopdownWindow", cb)
+            lb = f"{pop}.f.l"
+            cb.tk.call(
+                lb, "configure",
+                "-background", t["input_bg"],
+                "-foreground", t["fg"],
+                "-selectbackground", t["sel_bg"],
+                "-selectforeground", t["sel_fg"],
+            )
+        except Exception:
+            pass
 
     def _apply_theme(self):
         t = self.settings.get_theme()
@@ -1482,17 +2021,47 @@ class PianoAutoplayerGUI:
         style.theme_use('clam')
 
         style.configure("TFrame", background=t["bg"])
-        style.configure("Card.TFrame", background=t["card"], relief="solid", borderwidth=1)
+        style.configure("Card.TFrame", background=t["card"], relief="solid", borderwidth=1, bordercolor=t["border"])
 
         style.configure("TLabel", background=t["bg"], foreground=t["fg"], font=("Segoe UI", 9))
         style.configure("Card.TLabel", background=t["card"], foreground=t["fg"], font=("Segoe UI", 9))
+        style.configure("MutedCard.TLabel", background=t["card"], foreground=t["muted"], font=("Consolas", 8))
         style.configure("Header.TLabel", background=t["bg"], foreground=t["fg"], font=("Segoe UI", 9, "bold"))
         style.configure("Status.TLabel", background=t["bg"], foreground=t["muted"], font=("Consolas", 8))
-        style.configure("Card.TCheckbutton", background=t["card"], foreground=t["fg"], font=("Segoe UI", 8))
-        style.map("Card.TCheckbutton", background=[("active", t["card"])], foreground=[("active", t["accent"])])
 
-        style.configure("TCheckbutton", background=t["bg"], foreground=t["fg"], font=("Segoe UI", 8))
-        style.map("TCheckbutton", background=[("active", t["bg"])], foreground=[("active", t["accent"])])
+        style.configure(
+            "Card.TCheckbutton",
+            background=t["card"],
+            foreground=t["fg"],
+            font=("Segoe UI", 8),
+            indicatorbackground=t["input_bg"],
+            indicatorforeground=t["action_fg"],
+            indicatorsize=13,
+        )
+        style.map(
+            "Card.TCheckbutton",
+            background=[("active", t["card"])],
+            foreground=[("active", t["accent"])],
+            indicatorbackground=[("selected", t["action_bg"]), ("!selected", t["input_bg"])],
+            indicatorforeground=[("selected", t["action_fg"])],
+        )
+
+        style.configure(
+            "TCheckbutton",
+            background=t["bg"],
+            foreground=t["fg"],
+            font=("Segoe UI", 8),
+            indicatorbackground=t["input_bg"],
+            indicatorforeground=t["action_fg"],
+            indicatorsize=13,
+        )
+        style.map(
+            "TCheckbutton",
+            background=[("active", t["bg"])],
+            foreground=[("active", t["accent"])],
+            indicatorbackground=[("selected", t["action_bg"]), ("!selected", t["input_bg"])],
+            indicatorforeground=[("selected", t["action_fg"])],
+        )
 
         style.configure(
             "TButton",
@@ -1566,25 +2135,44 @@ class PianoAutoplayerGUI:
         self.root.option_add("*TCombobox*Listbox.selectBackground", t["sel_bg"])
         self.root.option_add("*TCombobox*Listbox.selectForeground", t["sel_fg"])
 
+        for cb in list(self._comboboxes):
+            if cb.winfo_exists():
+                self._style_combobox_popdown(cb, t)
+
         # Update raw tk widgets directly
-        self.search_entry.configure(bg=t["input_bg"], fg=t["fg"], insertbackground=t["fg"])
-        self.bpm_entry.configure(bg=t["input_bg"], fg=t["fg"], insertbackground=t["fg"])
+        self.search_entry.configure(
+            bg=t["input_bg"], fg=t["fg"], insertbackground=t["fg"],
+            highlightbackground=t["border"], highlightcolor=t["accent"], highlightthickness=1, bd=0,
+        )
+        self.bpm_entry.configure(
+            bg=t["input_bg"], fg=t["fg"], insertbackground=t["fg"],
+            highlightbackground=t["border"], highlightcolor=t["accent"], highlightthickness=1, bd=0,
+        )
         self.listbox.configure(
             bg=t["list_bg"], fg=t["fg"],
             selectbackground=t["sel_bg"], selectforeground=t["sel_fg"],
+            highlightbackground=t["border"], highlightcolor=t["border"], highlightthickness=1, bd=0,
         )
-        self.sheet_box.configure(bg=t["list_bg"], fg=t["fg"], insertbackground=t["fg"])
+        self.sheet_box.configure(
+            bg=t["list_bg"], fg=t["fg"], insertbackground=t["fg"],
+            highlightbackground=t["border"], highlightcolor=t["accent"], highlightthickness=1, bd=0,
+        )
         self.sheet_box.tag_configure("active", background=t["highlight_bg"], foreground=t["highlight_fg"])
         self.piano_canvas.configure(bg=t["bg"], highlightbackground=t["border"])
         for sb in (self.list_scrollbar, self.sh_scroll):
             sb.configure(bg=t["scroll_bg"], troughcolor=t["scroll_trough"], activebackground=t["scroll_active"])
 
-        if hasattr(self, "admin_warn_label") and self.admin_warn_label is not None:
+        if self.admin_warn_label is not None:
             self.admin_warn_label.configure(foreground=t["warn"])
         self.hotkey_label.configure(foreground=t["danger"])
         self.mode_badge.configure(foreground=t["accent"])
 
         self._draw_piano_roll()
+
+        if self._settings_restyle is not None:
+            self._settings_restyle(t)
+        if self._bubble is not None and self._bubble.exists():
+            self._bubble.restyle()
 
     def _build_ui(self):
         main = ttk.Frame(self.root, padding=10)
@@ -1624,11 +2212,8 @@ class PianoAutoplayerGUI:
         self.search_var = tk.StringVar()
         self.search_var.trace_add('write', self._on_search_debounced)
 
-        self.search_entry = tk.Entry(
-            search_row, textvariable=self.search_var,
-            relief="solid", bd=1, font=("Segoe UI", 10),
-        )
-        self.search_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, ipady=3, padx=(0, 4))
+        self.search_entry = tk.Entry(search_row, textvariable=self.search_var, font=("Segoe UI", 10))
+        self.search_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, ipady=4, padx=(0, 4))
 
         self.favs_filter_btn = ttk.Button(search_row, text="★ Favs", width=7, command=self._toggle_favs_filter)
         self.favs_filter_btn.pack(side=tk.LEFT, padx=(0, 4))
@@ -1645,7 +2230,6 @@ class PianoAutoplayerGUI:
 
         self.listbox = tk.Listbox(
             list_container, height=8,
-            bd=1, relief="solid", highlightthickness=0,
             font=("Consolas", 9), activestyle="none",
             yscrollcommand=self.list_scrollbar.set,
         )
@@ -1679,10 +2263,7 @@ class PianoAutoplayerGUI:
 
         ttk.Label(r1, text="BPM:", style="Card.TLabel").pack(side=tk.LEFT)
         self.bpm_var = tk.StringVar(value="200")
-        self.bpm_entry = tk.Entry(
-            r1, textvariable=self.bpm_var, width=4,
-            relief="solid", bd=1, font=("Consolas", 9), justify=tk.CENTER,
-        )
+        self.bpm_entry = tk.Entry(r1, textvariable=self.bpm_var, width=4, font=("Consolas", 9), justify=tk.CENTER)
         self.bpm_entry.pack(side=tk.LEFT, padx=3)
         self.bpm_entry.bind("<Return>", lambda e: self._apply_bpm())
 
@@ -1692,6 +2273,7 @@ class PianoAutoplayerGUI:
             width=4, state="readonly", style="Dark.TCombobox", font=("Consolas", 8),
         )
         div_cb.pack(side=tk.LEFT, padx=(0, 3))
+        self._comboboxes.append(div_cb)
         ttk.Button(r1, text="Set", width=4, command=self._apply_bpm).pack(side=tk.LEFT)
 
         r2 = ttk.Frame(ctrl, style="Card.TFrame")
@@ -1714,6 +2296,7 @@ class PianoAutoplayerGUI:
         )
         roll_cb.pack(side=tk.RIGHT, padx=(2, 8))
         roll_cb.bind("<<ComboboxSelected>>", lambda e: self._sync_flags())
+        self._comboboxes.append(roll_cb)
 
         ttk.Label(r2, text="Delay:", style="Card.TLabel").pack(side=tk.RIGHT)
         self.countdown_var = tk.StringVar(value="1s")
@@ -1723,6 +2306,7 @@ class PianoAutoplayerGUI:
         )
         cd_cb.pack(side=tk.RIGHT, padx=(2, 8))
         cd_cb.bind("<<ComboboxSelected>>", lambda e: self._sync_flags())
+        self._comboboxes.append(cd_cb)
 
         r3 = ttk.Frame(ctrl, style="Card.TFrame")
         r3.pack(fill=tk.X)
@@ -1768,7 +2352,6 @@ class PianoAutoplayerGUI:
 
         self.sheet_box = tk.Text(
             sheet_frame, height=9,
-            bd=1, relief="solid", highlightthickness=0,
             font=("Consolas", 9), wrap=tk.WORD,
             yscrollcommand=self.sh_scroll.set,
         )
@@ -1781,83 +2364,49 @@ class PianoAutoplayerGUI:
         ttk.Label(main, textvariable=self.status_var, style="Status.TLabel").pack(anchor=tk.W)
 
     # =============================================================
-    # STARTUP ESSENTIALS POPUP
+    # STARTUP CALLOUT BUBBLE POINTING TO SETTINGS
     # =============================================================
 
-    def _show_startup_popup(self):
-        if self._closing or (self._popup_win is not None and self._popup_win.winfo_exists()):
+    def _show_startup_bubble(self):
+        if self._closing:
+            return
+        if self._bubble is not None and self._bubble.exists():
+            self._bubble.reposition(force=True)
+            return
+        self._bubble = SettingsCalloutBubble(self)
+
+    def _dismiss_bubble(self):
+        if self._bubble is not None:
+            self._bubble.destroy()
+
+    # =============================================================
+    # LIVE CATALOG / SETTINGS SYNC CALLBACK
+    # =============================================================
+
+    def _on_catalog_changed(self):
+        if self._closing:
             return
 
-        t = self.settings.get_theme()
-        win = tk.Toplevel(self.root)
-        self._popup_win = win
-        win.title("Welcome — Enable Essentials")
-        win.configure(bg=t["bg"])
-        win.geometry("430x270")
-        win.resizable(False, False)
-        win.attributes("-topmost", True)
-        win.transient(self.root)
-        win.grab_set()
+        def ui_update():
+            self._run_search()
+            if self._settings_refresh_badges is not None:
+                self._settings_refresh_badges()
 
-        # Center over main window
-        self.root.update_idletasks()
-        x = self.root.winfo_x() + max(0, (self.root.winfo_width() - 430) // 2)
-        y = self.root.winfo_y() + max(0, (self.root.winfo_height() - 270) // 2)
-        win.geometry(f"+{x}+{y}")
-
-        ico_file = resource_path("my_icon.ico")
-        if os.path.exists(ico_file):
-            try:
-                win.iconbitmap(ico_file)
-            except Exception:
-                pass
-
-        frame = ttk.Frame(win, padding=16)
-        frame.pack(fill=tk.BOTH, expand=True)
-
-        ttk.Label(
-            frame, text="Supercharge Your Search & Setup",
-            font=("Segoe UI", 12, "bold"),
-        ).pack(anchor=tk.W, pady=(0, 8))
-
-        card = ttk.Frame(frame, style="Card.TFrame", padding=10)
-        card.pack(fill=tk.BOTH, expand=True, pady=(0, 12))
-
-        msg = (
-            "Before you play, visit ⚙ Settings to enable & download the essentials:\n\n"
-            "  • Improved Index Search Links (piano_upgrade 1to4)\n"
-            "  • Choose which sheet providers are active\n"
-            "  • Pick your favorite visual theme\n"
-            "  • Enable unrestricted (no-limit) window resizing"
-        )
-        ttk.Label(card, text=msg, style="Card.TLabel", justify=tk.LEFT, wraplength=375).pack(anchor=tk.W)
-
-        btns = ttk.Frame(frame)
-        btns.pack(fill=tk.X)
-
-        def never_show():
-            self.settings.set("hide_startup_popup", True)
-            win.destroy()
-
-        def close_only():
-            win.destroy()
-
-        def open_settings():
-            win.destroy()
-            self._open_settings_dialog()
-
-        ttk.Button(btns, text="Never Show Again", command=never_show).pack(side=tk.LEFT)
-        ttk.Button(btns, text="Close", command=close_only).pack(side=tk.RIGHT, padx=(6, 0))
-        ttk.Button(btns, text="⚙ Open Settings", style="Action.TButton", command=open_settings).pack(side=tk.RIGHT)
+        self.root.after(0, ui_update)
 
     # =============================================================
     # SETTINGS DIALOG
     # =============================================================
 
     def _open_settings_dialog(self):
+        # Always dismiss the startup bubble once Settings is opened
+        self._dismiss_bubble()
+
         if self._settings_win is not None and self._settings_win.winfo_exists():
             self._settings_win.lift()
             self._settings_win.focus_force()
+            if self._settings_refresh_badges is not None:
+                self._settings_refresh_badges()
             return
 
         t = self.settings.get_theme()
@@ -1865,8 +2414,8 @@ class PianoAutoplayerGUI:
         self._settings_win = win
         win.title("Settings")
         win.configure(bg=t["bg"])
-        win.geometry("460x580")
-        win.minsize(420, 500)
+        win.geometry("490x620")
+        win.minsize(440, 540)
         win.attributes("-topmost", self.topmost_var.get())
         win.transient(self.root)
 
@@ -1896,14 +2445,11 @@ class PianoAutoplayerGUI:
             state="readonly", style="Dark.TCombobox", width=22,
         )
         theme_cb.pack(side=tk.RIGHT)
+        self._comboboxes.append(theme_cb)
 
         def on_theme_change(event=None):
-            new_theme = theme_var.get()
-            self.settings.set("theme", new_theme)
+            self.settings.set("theme", theme_var.get())
             self._apply_theme()
-            nt = self.settings.get_theme()
-            win.configure(bg=nt["bg"])
-            custom_box.configure(bg=nt["input_bg"], fg=nt["fg"], insertbackground=nt["fg"])
 
         theme_cb.bind("<<ComboboxSelected>>", on_theme_change)
 
@@ -1917,7 +2463,7 @@ class PianoAutoplayerGUI:
 
         ttk.Checkbutton(
             app_card,
-            text="Allow unrestricted window resizing (disable minimum size limit)",
+            text="Allow unrestricted window resizing (no minimum size limit)",
             variable=resize_var,
             style="Card.TCheckbutton",
             command=on_resize_toggle,
@@ -1926,9 +2472,10 @@ class PianoAutoplayerGUI:
         # ---- Providers ----
         prov_card = ttk.Frame(outer, style="Card.TFrame", padding=10)
         prov_card.pack(fill=tk.X, pady=(0, 8))
-        ttk.Label(prov_card, text="SHEET PROVIDERS (at least 1 must stay enabled)", style="Card.TLabel", font=("Segoe UI", 9, "bold")).pack(anchor=tk.W, pady=(0, 6))
+        ttk.Label(prov_card, text="SHEET PROVIDERS (min 1 enabled — applies immediately)", style="Card.TLabel", font=("Segoe UI", 9, "bold")).pack(anchor=tk.W, pady=(0, 6))
 
         prov_vars = {}
+        prov_badges = {}
         current_provs = self.settings.get("providers", {})
 
         def make_prov_handler(pkey):
@@ -1940,111 +2487,214 @@ class PianoAutoplayerGUI:
                     return
                 updated = {p: prov_vars[p].get() for p in ALL_PROVIDERS}
                 self.settings.set("providers", updated)
-                self._run_search()
-                self._update_status(f"Active providers: {', '.join(p for p, ok in updated.items() if ok)}")
+                if updated[pkey]:
+                    self.pipeline.clear_origin_errors([f"sitemap:{pkey}"])
+                self.pipeline.ensure_active_origins_async(self._update_status, on_update_cb=self._on_catalog_changed)
+                refresh_badges()
             return handler
 
         for p in ALL_PROVIDERS:
+            row = ttk.Frame(prov_card, style="Card.TFrame")
+            row.pack(fill=tk.X, pady=1)
             v = tk.BooleanVar(value=current_provs.get(p, True))
             prov_vars[p] = v
             ttk.Checkbutton(
-                prov_card,
+                row,
                 text=PROVIDER_LABELS[p],
                 variable=v,
                 style="Card.TCheckbutton",
                 command=make_prov_handler(p),
-            ).pack(anchor=tk.W, pady=1)
+            ).pack(side=tk.LEFT)
+            b = ttk.Label(row, text="", style="MutedCard.TLabel")
+            b.pack(side=tk.RIGHT)
+            prov_badges[p] = b
 
         # ---- Essentials & Index Links ----
         ess_card = ttk.Frame(outer, style="Card.TFrame", padding=10)
         ess_card.pack(fill=tk.BOTH, expand=True, pady=(0, 8))
-        ttk.Label(ess_card, text="ESSENTIALS & SEARCH INDEX LINKS", style="Card.TLabel", font=("Segoe UI", 9, "bold")).pack(anchor=tk.W, pady=(0, 6))
+        ttk.Label(ess_card, text="ESSENTIALS & SEARCH INDEX LINKS (applies immediately)", style="Card.TLabel", font=("Segoe UI", 9, "bold")).pack(anchor=tk.W, pady=(0, 6))
 
+        core_row = ttk.Frame(ess_card, style="Card.TFrame")
+        core_row.pack(fill=tk.X, pady=1)
         core_var = tk.BooleanVar(value=self.settings.get("enable_core_github_index", True))
-        improved_var = tk.BooleanVar(value=self.settings.get("enable_improved_index", False))
+        core_badge = ttk.Label(core_row, text="", style="MutedCard.TLabel")
 
-        def save_index_toggles():
+        imp_row = ttk.Frame(ess_card, style="Card.TFrame")
+        imp_row.pack(fill=tk.X, pady=1)
+        improved_var = tk.BooleanVar(value=self.settings.get("enable_improved_index", False))
+        imp_badge = ttk.Label(imp_row, text="", style="MutedCard.TLabel")
+
+        def on_index_toggle(origin_key, is_on):
             self.settings.set("enable_core_github_index", core_var.get())
             self.settings.set("enable_improved_index", improved_var.get())
+            if is_on:
+                self.pipeline.clear_origin_errors([origin_key])
+            # Immediately rebuild active view + auto-download newly enabled unfetched index
+            self.pipeline.ensure_active_origins_async(self._update_status, on_update_cb=self._on_catalog_changed)
+            refresh_badges()
 
         ttk.Checkbutton(
-            ess_card,
+            core_row,
             text="Core GitHub Indexes (piano_sheets.txt – 4)",
             variable=core_var,
             style="Card.TCheckbutton",
-            command=save_index_toggles,
-        ).pack(anchor=tk.W, pady=1)
+            command=lambda: on_index_toggle("core_github", core_var.get()),
+        ).pack(side=tk.LEFT)
+        core_badge.pack(side=tk.RIGHT)
 
         ttk.Checkbutton(
-            ess_card,
-            text="Improved Index Search Links (piano_upgrade 1to4.txt)",
+            imp_row,
+            text="Improved Index Links (piano_upgrade 1to4.txt)",
             variable=improved_var,
             style="Card.TCheckbutton",
-            command=save_index_toggles,
-        ).pack(anchor=tk.W, pady=1)
+            command=lambda: on_index_toggle("improved_github", improved_var.get()),
+        ).pack(side=tk.LEFT)
+        imp_badge.pack(side=tk.RIGHT)
 
-        ttk.Label(
-            ess_card,
-            text="Extra custom raw index URLs (one per line, optional):",
-            style="Card.TLabel",
-        ).pack(anchor=tk.W, pady=(8, 3))
+        custom_hdr = ttk.Frame(ess_card, style="Card.TFrame")
+        custom_hdr.pack(fill=tk.X, pady=(8, 3))
+        ttk.Label(custom_hdr, text="Extra custom raw index URLs (one per line):", style="Card.TLabel").pack(side=tk.LEFT)
+        custom_badge = ttk.Label(custom_hdr, text="", style="MutedCard.TLabel")
+        custom_badge.pack(side=tk.RIGHT)
 
         custom_box = tk.Text(
             ess_card, height=4,
             bg=t["input_bg"], fg=t["fg"], insertbackground=t["fg"],
-            relief="solid", bd=1, font=("Consolas", 8), wrap=tk.NONE,
+            highlightbackground=t["border"], highlightcolor=t["accent"], highlightthickness=1, bd=0,
+            font=("Consolas", 8), wrap=tk.NONE,
         )
         custom_box.pack(fill=tk.BOTH, expand=True, pady=(0, 8))
         existing_urls = self.settings.get("custom_index_urls", [])
         if existing_urls:
             custom_box.insert("1.0", "\n".join(existing_urls))
 
-        def save_custom_urls():
+        def apply_custom_urls(sync_now=True):
             lines = [ln.strip() for ln in custom_box.get("1.0", "end-1c").splitlines()]
-            valid = [ln for ln in lines if ln.startswith("http://") or ln.startswith("https://")]
+            valid = []
+            seen = set()
+            for ln in lines:
+                if (ln.startswith("http://") or ln.startswith("https://")) and ln not in seen:
+                    seen.add(ln)
+                    valid.append(ln)
+            prev = list(self.settings.get("custom_index_urls", []))
             self.settings.set("custom_index_urls", valid)
+            if sync_now or valid != prev:
+                new_origins = [f"custom:{u}" for u in valid if u not in prev]
+                if new_origins:
+                    self.pipeline.clear_origin_errors(new_origins)
+                self.pipeline.ensure_active_origins_async(self._update_status, on_update_cb=self._on_catalog_changed)
+                refresh_badges()
 
-        def download_essentials():
-            save_index_toggles()
-            save_custom_urls()
-            self._update_status("Downloading essentials & rebuilding index...")
-            ess_status.config(text="Downloading index files...")
+        def force_redownload_all():
+            core_var_val = core_var.get()
+            imp_var_val = improved_var.get()
+            self.settings.set("enable_core_github_index", core_var_val)
+            self.settings.set("enable_improved_index", imp_var_val)
+            apply_custom_urls(sync_now=False)
+
             dl_btn.config(state=tk.DISABLED)
+            ess_status.config(text="Re-downloading all...")
 
             def task():
-                self.pipeline.init_catalog_async(self._update_status, force_refresh=True)
+                self.pipeline.init_catalog_async(self._update_status, force_refresh=True, on_update_cb=self._on_catalog_changed)
+
                 def done():
-                    self._run_search()
                     if win.winfo_exists():
-                        ess_status.config(text=f"Done! {len(self.current_results)} active songs ready.")
                         dl_btn.config(state=tk.NORMAL)
+                        ess_status.config(text="Sync complete")
+                        refresh_badges()
+
                 self.root.after(0, done)
 
             threading.Thread(target=task, daemon=True).start()
 
         dl_row = ttk.Frame(ess_card, style="Card.TFrame")
         dl_row.pack(fill=tk.X)
-        dl_btn = ttk.Button(dl_row, text="⬇ Download & Sync Essentials", style="Action.TButton", command=download_essentials)
+        ttk.Button(dl_row, text="Apply & Sync URLs", command=lambda: apply_custom_urls(sync_now=True)).pack(side=tk.LEFT, padx=(0, 6))
+        dl_btn = ttk.Button(dl_row, text="↻ Force Re-Download All", style="Action.TButton", command=force_redownload_all)
         dl_btn.pack(side=tk.LEFT)
-        ess_status = ttk.Label(dl_row, text="", style="Card.TLabel", font=("Consolas", 8))
-        ess_status.pack(side=tk.LEFT, padx=(8, 0))
+        ess_status = ttk.Label(dl_row, text="", style="MutedCard.TLabel")
+        ess_status.pack(side=tk.RIGHT)
 
-        # ---- Startup Popup Reset ----
+        def badge_state(origin_key: str, enabled: bool, counts: dict, theme: dict):
+            if not enabled:
+                return "Disabled", theme["muted"]
+            if self.pipeline.is_origin_syncing(origin_key):
+                return "Syncing...", theme["accent"]
+            err = self.pipeline.get_origin_error(origin_key)
+            if err:
+                return f"✗ {err}", theme["danger"]
+            if self.pipeline.is_origin_fetched(origin_key):
+                return f"✓ {counts.get(origin_key, 0)} songs", theme["ok"]
+            return "Queued...", theme["warn"]
+
+        def refresh_badges():
+            if not win.winfo_exists():
+                return
+            th = self.settings.get_theme()
+            counts = self.pipeline.get_origin_counts()
+            for p in ALL_PROVIDERS:
+                txt, col = badge_state(f"sitemap:{p}", prov_vars[p].get(), counts, th)
+                prov_badges[p].config(text=txt, foreground=col)
+
+            txt, col = badge_state("core_github", core_var.get(), counts, th)
+            core_badge.config(text=txt, foreground=col)
+
+            txt, col = badge_state("improved_github", improved_var.get(), counts, th)
+            imp_badge.config(text=txt, foreground=col)
+
+            urls = self.settings.get("custom_index_urls", [])
+            if not urls:
+                custom_badge.config(text="0 URLs", foreground=th["muted"])
+            else:
+                syncing = sum(1 for u in urls if self.pipeline.is_origin_syncing(f"custom:{u}"))
+                failed = sum(1 for u in urls if self.pipeline.get_origin_error(f"custom:{u}"))
+                total_c = sum(counts.get(f"custom:{u}", 0) for u in urls)
+                if syncing:
+                    custom_badge.config(text=f"Syncing ({syncing})...", foreground=th["accent"])
+                elif failed:
+                    custom_badge.config(text=f"✗ {failed} failed", foreground=th["danger"])
+                else:
+                    custom_badge.config(text=f"✓ {len(urls)} URL(s), {total_c}", foreground=th["ok"])
+
+        def restyle_dialog(th):
+            if not win.winfo_exists():
+                return
+            win.configure(bg=th["bg"])
+            custom_box.configure(
+                bg=th["input_bg"], fg=th["fg"], insertbackground=th["fg"],
+                highlightbackground=th["border"], highlightcolor=th["accent"],
+            )
+            refresh_badges()
+
+        self._settings_refresh_badges = refresh_badges
+        self._settings_restyle = restyle_dialog
+        refresh_badges()
+
+        # ---- Startup Bubble Option ----
+        tip_row = ttk.Frame(outer)
+        tip_row.pack(fill=tk.X, pady=(0, 8))
         popup_var = tk.BooleanVar(value=self.settings.get("hide_startup_popup", False))
         ttk.Checkbutton(
-            outer,
-            text="Don't show the startup essentials popup again",
+            tip_row,
+            text="Don't show the startup bubble again",
             variable=popup_var,
             command=lambda: self.settings.set("hide_startup_popup", popup_var.get()),
-        ).pack(anchor=tk.W, pady=(0, 8))
+        ).pack(side=tk.LEFT)
+        ttk.Button(tip_row, text="Preview Bubble", command=lambda: (close_settings(), self.root.after(150, self._show_startup_bubble))).pack(side=tk.RIGHT)
 
         def close_settings():
-            save_custom_urls()
-            win.destroy()
+            apply_custom_urls(sync_now=False)
+            self._settings_refresh_badges = None
+            self._settings_restyle = None
+            if theme_cb in self._comboboxes:
+                self._comboboxes.remove(theme_cb)
+            if win.winfo_exists():
+                win.destroy()
 
         footer = ttk.Frame(outer)
         footer.pack(fill=tk.X)
-        ttk.Button(footer, text="Save & Close", style="Action.TButton", command=close_settings).pack(side=tk.RIGHT)
+        ttk.Button(footer, text="Close", style="Action.TButton", command=close_settings).pack(side=tk.RIGHT)
         win.protocol("WM_DELETE_WINDOW", close_settings)
 
     # =============================================================
@@ -2142,6 +2792,8 @@ class PianoAutoplayerGUI:
         self.root.attributes("-topmost", top)
         if self._settings_win is not None and self._settings_win.winfo_exists():
             self._settings_win.attributes("-topmost", top)
+        if self._bubble is not None and self._bubble.exists():
+            self._bubble.set_topmost(top)
 
     def _update_status(self, text: str):
         if not self._closing:
@@ -2151,6 +2803,7 @@ class PianoAutoplayerGUI:
         self._closing = True
         self._playback_id += 1
         self._stop_event.set()
+        self._dismiss_bubble()
         self.driver.release_all()
         self.root.destroy()
 
@@ -2159,8 +2812,11 @@ class PianoAutoplayerGUI:
     # =============================================================
 
     def _init_data_async(self, force_refresh: bool = False):
-        self.pipeline.init_catalog_async(self._update_status, force_refresh=force_refresh)
-        self.root.after(0, self._run_search)
+        self.pipeline.init_catalog_async(
+            self._update_status,
+            force_refresh=force_refresh,
+            on_update_cb=self._on_catalog_changed,
+        )
 
     def _force_refresh_catalog(self):
         self._update_status("Refreshing catalog from web...")
